@@ -85,8 +85,14 @@
       </div>
 
       <div class="panel tab-box">
-        <div class="box-head"><h3>Drum tab</h3>
-          <div class="legend"><i class="lg good"></i>within <b id="lgGood">10</b> ms <i class="lg ok"></i>within <b id="lgOk">25</b> ms <i class="lg off"></i>further off · tails point early ◀ or late ▶</div>
+        <div class="box-head"><h3>Your playing</h3>
+          <div class="row tab-tools">
+            <div class="seg" id="modeSeg"><button data-v="notes" class="on">Notes</button><button data-v="grid">Grid</button></div>
+            <div class="stepper zoom" id="zoomCtl"><button id="zoomOut" aria-label="More bars per line">−</button><output id="zoomVal">2 bars</output><button id="zoomIn" aria-label="Fewer bars per line">+</button></div>
+          </div>
+        </div>
+        <div class="box-head">
+          <div class="legend"><i class="lg good"></i>within <b id="lgGood">10</b> ms <i class="lg ok"></i>within <b id="lgOk">25</b> ms <i class="lg off"></i>further off<span id="tailNote"> · tails point early ◀ or late ▶</span></div>
         </div>
         <div id="tab" class="tab"><div id="playhead" class="playhead" hidden></div></div>
       </div>
@@ -111,7 +117,7 @@
   <section id="v-setup" class="view">
     <div class="panel">
       <h3>Teach it your kit</h3>
-      <p class="muted">Recognising which drum you hit works much better once it has heard your own kit. Tap a drum, then hit it alone 6–8 times at a steady medium volume. Toms and cymbals only show in the tab after you teach them.</p>
+      <p class="muted">Recognising which drum you hit works much better once it has heard your own kit. Tap a drum, then hit it alone 6–8 times at a steady medium volume. Toms, the ride and the crashes only show up once you teach them. Tune your two high toms noticeably apart so they can be told apart.</p>
       <div id="teachGrid" class="teach"></div>
       <p id="teachMsg" class="hint" hidden></p>
     </div>
@@ -139,6 +145,8 @@
 
 <script src="analysis.js"></script>
 <script src="synth.js"></script>
+<script src="vendor/vexflow.js"></script>
+<script src="notation.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

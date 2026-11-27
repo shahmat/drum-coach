@@ -12,7 +12,7 @@ const round = (v, d = 0) => { const p = 10 ** d; return Math.round(v * p) / p; }
 
 /* ---------- settings ---------- */
 const SKEY = 'drumcoach.settings.v1';
-const S = { clickOn: false, clickBpm: 100, countIn: true, bpb: 4, tol: 'normal', templates: {}, latencyMs: null, clickTemplate: null };
+const S = { clickOn: false, clickBpm: 100, countIn: true, bpb: 4, tol: 'normal', templates: {}, latencyMs: null, clickTemplate: null, tabMode: 'notes', bpl: 0 };
 try { Object.assign(S, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* private mode */ }
 function saveS() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { /* ignore */ } }
 const templates = () => Object.assign({}, DA.DEFAULT_TEMPLATES, S.templates);
@@ -359,13 +359,45 @@ function drawTempo() {
 
 /* ---------- the tab ---------- */
 const ROW_H = 24, TOP = 20, LANE_H = 46, LABEL_W = 36;
-function clearTab() { $$('#tab svg.sys').forEach(s => s.remove()); $('#playhead').hidden = true; cur && (cur.lay = null); }
+function clearTab() { $$('#tab svg.sys, #tab .sysn').forEach(s => s.remove()); $('#playhead').hidden = true; cur && (cur.lay = null); }
 function subName(q, beatInBar) {
   if (Math.abs(q) < 1e-6) return 'beat ' + beatInBar;
   const n = { 0.25: 'e', 0.5: '&', 0.75: 'a' }[round(q, 2)] || (Math.abs(q - 1 / 3) < 0.01 ? 'trip' : Math.abs(q - 2 / 3) < 0.01 ? 'let' : '');
   return 'the “' + n + '” of beat ' + beatInBar;
 }
+function autoBpl(W) { return Math.max(1, Math.min(4, Math.floor(W / 480))); }
 function renderTab() {
+  const notes = S.tabMode === 'notes' && window.Vex && window.DrumNotation;
+  $('#tab').classList.toggle('notes', !!notes);
+  segSet($('#modeSeg'), notes ? 'notes' : 'grid');
+  $('#zoomCtl').hidden = !notes; $('#tailNote').hidden = !!notes;
+  if (notes) return renderNotes();
+  renderGrid();
+}
+// colours as real values (VexFlow writes them into SVG attributes, where CSS variables don't work)
+function resolvedColors() {
+  const probe = document.createElement('span'); document.body.appendChild(probe);
+  const out = {};
+  ['good', 'ok', 'off'].forEach(k => { probe.style.color = 'var(--' + k + ')'; out[k] = getComputedStyle(probe).color; });
+  document.body.removeChild(probe);
+  return out;
+}
+function renderNotes() {
+  clearTab();
+  const { res } = cur, tab = $('#tab');
+  const W = tab.clientWidth || 700;
+  const bpl = S.bpl || autoBpl(W);
+  $('#zoomVal').textContent = bpl + (bpl === 1 ? ' bar' : ' bars');
+  try {
+    cur.lay = DrumNotation.render(tab, res, { width: W, bpl, colors: resolvedColors(), tol: tol(), cls, strip: true, xToT: x => DA.xToT(res.ref, x) });
+  } catch (e) {
+    console.error(e); S.tabMode = 'grid'; toast('Couldn’t draw the notation, showing the grid instead.'); return renderTab();
+  }
+  cur.noteEls = {};
+  cur.lay.systems.forEach(sys => sys.notes.forEach(n => n.hits.forEach(h => { if (n.el) (cur.noteEls[h] = cur.noteEls[h] || []).push(n.el); })));
+  cur.nowSet = new Set(); cur.lastSys = -1;
+}
+function renderGrid() {
   clearTab();
   const { res } = cur, tab = $('#tab'), t = tol();
   const W = tab.clientWidth || 700, bpb = res.bpb;
@@ -437,8 +469,15 @@ function renderTab() {
 
 $('#tab').addEventListener('click', e => {
   if (!cur || !cur.lay) return;
-  const note = e.target.closest('.note');
+  const note = e.target.closest('.note, .nhit');
   if (note) { openPop(+note.dataset.h, note); return; }
+  if (cur.lay.kind === 'notes') {
+    const div = e.target.closest('.sysn'); if (!div) return;
+    const sys = cur.lay.systems.find(q => q.el === div), r = sys.svg.getBoundingClientRect();
+    const px = (e.clientX - r.left) * (sys.W / r.width);
+    seek(Math.max(0, Math.min(cur.take.dur, cur.lay.unlerp(sys.anchors, px))));
+    return;
+  }
   const svg = e.target.closest('svg.sys'); if (!svg) return;
   const sys = cur.lay.systems[+svg.dataset.s], r = svg.getBoundingClientRect();
   const px = (e.clientX - r.left) * (cur.lay.W / r.width);
@@ -490,6 +529,10 @@ $('#pop').addEventListener('click', e => {
 document.addEventListener('pointerdown', e => { if (!$('#pop').hidden && !e.target.closest('#pop') && !e.target.closest('.note')) closePop(); });
 
 /* ---------- review controls ---------- */
+$('#modeSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !cur) return; S.tabMode = b.dataset.v; saveS(); closePop(); renderTab(); updatePlayhead(curPos()); });
+function zoom(d) { if (!cur) return; const b0 = S.bpl || autoBpl($('#tab').clientWidth || 700); S.bpl = Math.max(1, Math.min(4, b0 + d)); saveS(); renderTab(); updatePlayhead(curPos()); }
+$('#zoomIn').addEventListener('click', () => zoom(-1));
+$('#zoomOut').addEventListener('click', () => zoom(1));
 $('#takeName').addEventListener('change', e => { if (!cur) return; cur.take.name = e.target.value.trim() || cur.take.name; saveTake(true); });
 $('#gridSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !cur) return; cur.take.settings.grid = b.dataset.v; reanalyze(); });
 $('#refSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !cur) return; cur.take.settings.ref = b.dataset.v; reanalyze(); });
@@ -574,7 +617,23 @@ function updatePlayhead(t, follow) {
   const xk = DA.tToX(res.ref, t);
   let s = Math.floor((xk - res.A) / lay.per);
   const ph = $('#playhead');
-  if (xk < res.A || xk > res.B) { ph.hidden = true; } else {
+  if (lay.kind === 'notes') {
+    const sy = lay.systems;
+    s = sy.findIndex(q => t < q.t1);
+    if (!sy.length || t < sy[0].t0 || s < 0) ph.hidden = true;
+    else {
+      const sys = sy[s], scale = sys.svg.getBoundingClientRect().width / sys.W || 1;
+      ph.hidden = false;
+      ph.style.left = (lay.lerp(sys.anchors, t) * scale) + 'px';
+      ph.style.top = (sys.el.offsetTop + (sys.lineTop - 30) * scale) + 'px';
+      ph.style.height = ((sys.bottom - sys.lineTop + 34) * scale) + 'px';
+      if (follow && s !== cur.lastSys) {
+        cur.lastSys = s;
+        const r = sys.el.getBoundingClientRect(), topBar = $('.player').getBoundingClientRect().bottom;
+        if (r.bottom > window.innerHeight - 10 || r.top < topBar + 4) window.scrollBy({ top: r.top - topBar - 16, behavior: 'smooth' });
+      }
+    }
+  } else if (xk < res.A || xk > res.B) { ph.hidden = true; } else {
     s = Math.max(0, Math.min(lay.systems.length - 1, s));
     const sys = lay.systems[s], el = sys.el;
     const scale = el.getBoundingClientRect().width / lay.W || 1;

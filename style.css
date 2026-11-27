@@ -117,6 +117,18 @@ svg text{font:13px -apple-system,BlinkMacSystemFont,sans-serif;fill:var(--mute)}
 .note.sel .ring{stroke:var(--acc);stroke-width:2;fill:none}
 .ldot.good{fill:var(--good)}.ldot.ok{fill:var(--ok)}.ldot.off{fill:var(--off)}
 .playhead{position:absolute;width:3px;margin-left:-1px;background:var(--acc);border-radius:2px;pointer-events:none;z-index:5;box-shadow:0 0 0 1px color-mix(in srgb,var(--bg) 60%,transparent)}
+.sysn{position:relative;color:var(--ink);fill:var(--ink);margin-bottom:4px}
+.sysn svg{display:block;overflow:visible}
+.sysn .nhit{fill:transparent;stroke:none;cursor:pointer}
+.sysn .lane{fill:color-mix(in srgb,var(--good) 12%,transparent)}
+.sysn .zero{stroke:var(--mute);stroke-width:1;opacity:.5}
+.sysn .lanelbl{fill:var(--mute);font-size:11px}
+.sysn .vf-stavenote.now .vf-notehead{transform-box:fill-box;transform-origin:center;transform:scale(1.45)}
+.sysn .vf-stavenote.sel .vf-notehead path{stroke:var(--acc);stroke-width:2.5px}
+.tab.notes .playhead{background:#f2711c;width:3px}
+.tab-tools{gap:10px}
+.zoom output{min-width:64px;font-size:15px}
+.zoom button{width:40px;height:40px}
 .rev-foot{display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end}
 /* popover */
 .pop{position:fixed;z-index:40;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 32px rgba(0,0,0,.25);padding:12px;width:min(320px,calc(100vw - 24px))}

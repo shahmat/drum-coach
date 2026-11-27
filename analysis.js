@@ -11,11 +11,13 @@ const NB = EDGES.length - 1;
 let FEXP = 0.5; // compression of per-band energy rise (0.5 = magnitude)
 
 const DRUMS = [
-  { id: 'CR', name: 'Crash', short: 'CR', cym: true },
+  { id: 'CR', name: 'Crash 1', short: 'C1', cym: true },
+  { id: 'C2', name: 'Crash 2', short: 'C2', cym: true },
   { id: 'HH', name: 'Hi-hat', short: 'HH', cym: true },
   { id: 'RD', name: 'Ride', short: 'RD', cym: true },
   { id: 'SN', name: 'Snare', short: 'SN', cym: false },
-  { id: 'T1', name: 'High tom', short: 'T1', cym: false },
+  { id: 'T1', name: 'High tom 1', short: 'T1', cym: false },
+  { id: 'T2', name: 'High tom 2', short: 'T2', cym: false },
   { id: 'FT', name: 'Floor tom', short: 'FT', cym: false },
   { id: 'BD', name: 'Kick', short: 'BD', cym: false },
 ];
