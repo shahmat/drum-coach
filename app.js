@@ -564,7 +564,12 @@ $('#rateSeg').addEventListener('click', e => { const b = e.target.closest('butto
 $('#gridClick').addEventListener('change', () => { if (P.playing) play(curPos()); });
 $('#exportWav').addEventListener('click', e => {
   if (!cur) return;
-  if (!cur.wavUrl) { cur.wavUrl = URL.createObjectURL(wavBlob(cur.pcm, cur.take.sr)); }
+  if (!cur.wavUrl) {
+    const t = cur.take, r = cur.res;
+    const meta = { app: 'drum-coach', v: 1, name: t.name, date: t.date, sr: t.sr, click: t.click, settings: t.settings, overrides: t.overrides, latency: { hpLatencyMs: S.hpLatencyMs, outLat: outLat() },
+      result: r && !r.error ? { stats: r.stats, click: r.click } : null, ua: navigator.userAgent };
+    cur.wavUrl = URL.createObjectURL(wavBlob(cur.pcm, t.sr, meta));
+  }
   e.currentTarget.href = cur.wavUrl;
   e.currentTarget.download = (cur.take.name || 'take').replace(/[^\w\- ,]+/g, '') + '.wav';
 });
@@ -577,12 +582,16 @@ $('#delTake').addEventListener('click', async e => {
   await del('takes', id).catch(() => {}); await del('audio', id).catch(() => {});
   stopPlay(); cur = null; b.textContent = 'Delete take'; toast('Take deleted.'); show('history');
 });
-function wavBlob(pcm, sr) {
-  const n = pcm.length, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+// 16-bit mono WAV; `meta` (take settings, click timing) rides along in a private 'dcjs' chunk that players ignore
+function wavBlob(pcm, sr, meta) {
+  const js = meta ? new TextEncoder().encode(JSON.stringify(meta)) : new Uint8Array(0);
+  const mlen = js.length ? 8 + js.length + (js.length % 2) : 0;
+  const n = pcm.length, buf = new ArrayBuffer(44 + n * 2 + mlen), v = new DataView(buf);
   const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
-  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  w(0, 'RIFF'); v.setUint32(4, 36 + n * 2 + mlen, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
   v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
   for (let i = 0; i < n; i++) { const s = Math.max(-1, Math.min(1, pcm[i])); v.setInt16(44 + i * 2, s < 0 ? s * 32768 : s * 32767, true); }
+  if (js.length) { const o = 44 + n * 2; w(o, 'dcjs'); v.setUint32(o + 4, js.length, true); new Uint8Array(buf, o + 8, js.length).set(js); }
   return new Blob([buf], { type: 'audio/wav' });
 }
 
