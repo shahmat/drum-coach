@@ -47,7 +47,7 @@
         <div class="seg" id="bpbSeg"><button data-v="3">3/4</button><button data-v="4" class="on">4/4</button></div>
       </div>
       <p id="clickHint" class="hint" hidden>Use wired headphones for the click so it isn’t recorded with the drums. Bluetooth earbuds lag, which makes you sound late.</p>
-      <p id="calHint" class="hint warn" hidden>The click hasn’t been calibrated yet, so timing against it may be off by a constant amount. <a href="#" data-goto="setup">Calibrate in Setup</a>.</p>
+      <p id="calHint" class="hint" hidden>Your timing will be lined up with the click automatically. To also see whether you rush or drag against it, run the headphone calibration in <a href="#" data-goto="setup">Setup</a> once.</p>
     </div>
   </section>
 
@@ -77,10 +77,10 @@
       </div>
 
       <div class="panel ctrls">
-        <div class="ctrl"><span>Grid</span><div class="seg" id="gridSeg"><button data-v="8">8ths</button><button data-v="16">16ths</button><button data-v="16t" class="on">16ths + triplets</button></div></div>
+        <div class="ctrl"><span>Grid</span><div class="seg" id="gridSeg"><button data-v="4">Quarters</button><button data-v="8">8ths</button><button data-v="16">16ths</button><button data-v="16t" class="on">16ths + triplets</button></div></div>
         <div class="ctrl" id="refCtrl"><span>Judge timing against</span><div class="seg" id="refSeg"><button data-v="follow" class="on">My own tempo</button><button data-v="strict">One steady tempo</button></div></div>
         <div class="ctrl" id="tempoCtrl"><span>Tempo</span><div class="seg"><button id="tHalf">÷2</button><button id="tDouble">×2</button></div></div>
-        <div class="ctrl" id="latCtrl" hidden><span>Click offset</span><div class="stepper"><button id="latMinus">−</button><output id="latVal">0 ms</output><button id="latPlus">+</button></div></div>
+        <div class="ctrl" id="latCtrl" hidden><span>Line up the click</span><div class="row" style="gap:8px"><div class="seg" id="latSeg"><button data-v="auto">Auto</button><button data-v="cal">Calibrated</button></div><div class="stepper"><button id="latMinus" aria-label="Earlier">−</button><output id="latVal">0 ms</output><button id="latPlus" aria-label="Later">+</button></div></div></div>
         <div class="ctrl"><span>Bar starts on</span><div class="seg"><button id="barPrev">◀ beat</button><button id="barNext">beat ▶</button></div></div>
       </div>
 
@@ -122,9 +122,14 @@
       <p id="teachMsg" class="hint" hidden></p>
     </div>
     <div class="panel">
-      <h3>Calibrate the click</h3>
-      <p class="muted">Measures the iPad’s audio delay so timing against the click is exact, and teaches it to ignore click sounds that leak into the mic. Take headphones off, turn the volume up, stay quiet, and tap Calibrate. It plays 8 clicks.</p>
-      <div class="row"><button id="calBtn" class="btn">Calibrate</button><span id="calVal" class="muted"></span></div>
+      <h3>Calibrate the click with your headphones</h3>
+      <p class="muted">Headphones (Bluetooth especially) and the iPad itself delay the click you hear. Put on the headphones you practise with, tap Start, and after 4 count-in clicks hit the snare exactly with each of the next 16 clicks. Redo it if you switch headphones.</p>
+      <div class="row"><button id="hpBtn" class="btn">Start</button><span id="hpVal" class="muted"></span></div>
+    </div>
+    <div class="panel">
+      <h3>Click through the speaker (no headphones)</h3>
+      <p class="muted">Only needed if you play along to the click from the iPad speaker: it learns the click sound so leaks into the mic aren’t counted as hits. Headphones off, volume up, stay quiet, tap Listen. It plays 8 clicks.</p>
+      <div class="row"><button id="calBtn" class="btn ghost">Listen</button><span id="calVal" class="muted"></span></div>
     </div>
     <div class="panel">
       <h3>How strict to be</h3>

@@ -7,7 +7,7 @@ const KEYS = { CR: 'a/5/x2', C2: 'b/5/x2', HH: 'g/5/x2', RD: 'f/5/x2', SN: 'c/5'
 const ORDER = ['BD', 'FT', 'SN', 'T2', 'T1', 'RD', 'HH', 'CR', 'C2'];
 const STAVE_Y = 30, STRIP_GAP = 24, STRIP_H = 36;
 const SVGNS = 'http://www.w3.org/2000/svg';
-const D4 = { 1: '16', 2: '8', 3: '8d', 4: 'q' }, D3 = { 1: '8', 2: 'q', 3: 'q' }, D2 = { 1: '8', 2: 'q' };
+const D1 = { 1: 'q' }, D4 = { 1: '16', 2: '8', 3: '8d', 4: 'q' }, D3 = { 1: '8', 2: 'q', 3: 'q' }, D2 = { 1: '8', 2: 'q' };
 const RANK = { good: 0, ok: 1, off: 2 };
 
 function beatEvents(list, n) {
@@ -52,7 +52,7 @@ function render(container, res, o) {
   const VF = root.Vex.Flow;
   const W = o.width, bpb = res.bpb, bpl = Math.max(1, o.bpl);
   const trip = new Set(res.trip);
-  const nFor = k => trip.has(k) ? 3 : res.grid === '8' ? 2 : 4;
+  const nFor = k => trip.has(k) ? 3 : res.grid === '4' ? 1 : res.grid === '8' ? 2 : 4;
   const byBeat = new Map();
   res.hits.forEach((h, idx) => {
     const n = nFor(h.k), slot = Math.min(n - 1, Math.round(h.q * n));
@@ -86,7 +86,7 @@ function render(container, res, o) {
       for (let b = 0; b < bpb; b++) {
         const k = k0 + b, n = nFor(k);
         const ev = beatEvents(byBeat.get(k) || [], n);
-        const D = n === 3 ? D3 : n === 2 ? D2 : D4;
+        const D = n === 3 ? D3 : n === 2 ? D2 : n === 1 ? D1 : D4;
         const beatNotes = [];
         ev.forEach(e => {
           let dur = D[e.len];

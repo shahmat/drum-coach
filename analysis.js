@@ -296,7 +296,7 @@ function xToT(b, x) {
   return b[k] + (x - k) * (b[k + 1] - b[k]);
 }
 
-const S8 = [0, 0.5, 1], S16 = [0, 0.25, 0.5, 0.75, 1], S3 = [0, 1 / 3, 2 / 3, 1];
+const S4 = [0, 1], S8 = [0, 0.5, 1], S16 = [0, 0.25, 0.5, 0.75, 1], S3 = [0, 1 / 3, 2 / 3, 1];
 function nearest(phi, set) { let q = set[0], d = Infinity; for (const s of set) { const e = Math.abs(phi - s); if (e < d) { d = e; q = s; } } return q; }
 
 function assign(hs, b, grid) {
@@ -304,7 +304,7 @@ function assign(hs, b, grid) {
   hs.forEach(h => { h.x = tToX(b, h.t); const k = Math.floor(h.x + 0.125); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(h); });
   const trip = new Map();
   groups.forEach((list, k) => {
-    let set = grid === '8' ? S8 : S16, isT = false;
+    let set = grid === '4' ? S4 : grid === '8' ? S8 : S16, isT = false;
     if (grid === '16t') {
       let c16 = 0, c3 = 0, hasT = false;
       list.forEach(h => {
@@ -365,6 +365,17 @@ function runFit(hs, b, grid, mode, iters) {
   return { b, trip };
 }
 
+/* Constant offset between the click and the player (headphone + device delay), from the hits'
+   phase against the beat: the weighted circular mean. Returned in [-60 ms, P - 60 ms). */
+function clickLag(hits, start, P) {
+  let re = 0, im = 0;
+  hits.forEach(h => { const w = Math.sqrt(h.strength || 1), ph = 2 * Math.PI * (h.t - start) / P; re += w * Math.cos(ph); im += w * Math.sin(ph); });
+  let lag = Math.atan2(im, re) / (2 * Math.PI) * P;
+  while (lag < -0.06) lag += P;
+  while (lag >= P - 0.06) lag -= P;
+  return lag;
+}
+
 /* ---------- full analysis ---------- */
 
 /* opts: templates, clickTemplate, overrides {hitIndex: [labels] | []}, grid '8'|'16'|'16t',
@@ -405,12 +416,18 @@ function analyze(det, opts) {
 
   if (opts.click) {
     const P = 60 / opts.click.bpm, dur = det.F * hop / det.sr + 1;
+    let start = opts.click.start, lagMs = null;
+    if (opts.click.auto) {
+      const played = hs.filter(h => h.t > start + (opts.click.countIn || 0) * P - 0.1);
+      const lag = clickLag(played.length >= 6 ? played : hs, start, P);
+      start += lag; lagMs = lag * 1000;
+    }
     const b = [];
-    for (let t = opts.click.start; t < dur + P; t += P) b.push(t);
+    for (let t = start; t < dur + P; t += P) b.push(t);
     while (b.length < 3) b.push(b[b.length - 1] + P);
     ref = b;
     trip = assign(hs, ref, grid);
-    clickInfo = { bpm: opts.click.bpm, countIn: opts.click.countIn || 0 };
+    clickInfo = { bpm: opts.click.bpm, countIn: opts.click.countIn || 0, auto: !!opts.click.auto, lagMs };
   } else if (opts.ref === 'strict') {
     const r = runFit(hs, b0, grid, 'strict', 5);
     ref = r.b; trip = r.trip;
@@ -480,7 +497,7 @@ function analyze(det, opts) {
   };
 }
 
-const API = { setFexp: v => { FEXP = v; }, detect, analyze, classify, makeTemplate, templateFromHits, tToX, xToT, DRUMS, DEFAULT_TEMPLATES, NB };
+const API = { setFexp: v => { FEXP = v; }, clickLag, detect, analyze, classify, makeTemplate, templateFromHits, tToX, xToT, DRUMS, DEFAULT_TEMPLATES, NB };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 else root.DrumAnalysis = API;

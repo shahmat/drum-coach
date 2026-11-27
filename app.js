@@ -12,7 +12,7 @@ const round = (v, d = 0) => { const p = 10 ** d; return Math.round(v * p) / p; }
 
 /* ---------- settings ---------- */
 const SKEY = 'drumcoach.settings.v1';
-const S = { clickOn: false, clickBpm: 100, countIn: true, bpb: 4, tol: 'normal', templates: {}, latencyMs: null, clickTemplate: null, tabMode: 'notes', bpl: 0 };
+const S = { clickOn: false, clickBpm: 100, countIn: true, bpb: 4, tol: 'normal', templates: {}, latencyMs: null, clickTemplate: null, hpLatencyMs: null, tabMode: 'notes', bpl: 0 };
 try { Object.assign(S, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* private mode */ }
 function saveS() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { /* ignore */ } }
 const templates = () => Object.assign({}, DA.DEFAULT_TEMPLATES, S.templates);
@@ -162,7 +162,7 @@ function renderRecOpts() {
   segSet($('#bpbSeg'), S.bpb);
   $('#bpmStep').style.opacity = S.clickOn ? 1 : 0.45;
   $('#clickHint').hidden = !S.clickOn;
-  $('#calHint').hidden = !(S.clickOn && S.latencyMs == null);
+  $('#calHint').hidden = !(S.clickOn && S.hpLatencyMs == null);
 }
 $('#clickOn').addEventListener('change', e => { S.clickOn = e.target.checked; saveS(); renderRecOpts(); });
 $('#countIn').addEventListener('change', e => { S.countIn = e.target.checked; saveS(); });
@@ -237,7 +237,7 @@ async function stopRec() {
     const take = {
       id: 'T' + d.getTime(), date: d.getTime(), dur: pcm.length / sr, sr, click,
       name: d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ', ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }),
-      settings: { grid: '16t', ref: 'follow', tempoScale: 1, barShift: 0, bpb: S.bpb, latencyMs: S.latencyMs != null ? S.latencyMs : Math.round(outLat() * 1000) },
+      settings: { grid: '16t', ref: 'follow', tempoScale: 1, barShift: 0, bpb: S.bpb, clickMode: S.hpLatencyMs != null ? 'cal' : 'auto', latencyMs: S.hpLatencyMs != null ? S.hpLatencyMs : 0 },
       overrides: {},
     };
     setCur({ take, pcm, det, saved: false });
@@ -263,7 +263,7 @@ function analyzeCur() {
   cur.res = DA.analyze(cur.det, {
     templates: take.demoTemplates || templates(), clickTemplate: S.clickTemplate, overrides: take.overrides,
     grid: st.grid, ref: st.ref, tempoScale: st.tempoScale, bpb: st.bpb, barShift: st.barShift, tol: tol(),
-    click: take.click ? { bpm: take.click.bpm, countIn: take.click.countIn, start: take.click.rel + st.latencyMs / 1000 } : null,
+    click: take.click ? { bpm: take.click.bpm, countIn: take.click.countIn, auto: st.clickMode !== 'cal', start: take.click.rel + (st.clickMode === 'cal' ? st.latencyMs / 1000 : 0) } : null,
   });
   if (!cur.res.error) {
     const s = cur.res.stats;
@@ -293,7 +293,10 @@ function renderReview() {
   $('#plDur').textContent = fmtT(take.dur);
   segSet($('#gridSeg'), st.grid); segSet($('#refSeg'), st.ref); segSet($('#rateSeg'), P.rate);
   $('#refCtrl').hidden = !!take.click; $('#tempoCtrl').hidden = !!take.click; $('#latCtrl').hidden = !take.click;
-  $('#latVal').textContent = round(st.latencyMs) + ' ms';
+  const autoLat = st.clickMode !== 'cal';
+  segSet($('#latSeg'), autoLat ? 'auto' : 'cal');
+  $('#latVal').textContent = (autoLat ? (res.click && res.click.lagMs != null ? round(res.click.lagMs) : 0) : round(st.latencyMs)) + ' ms';
+  $('#latMinus').disabled = autoLat; $('#latPlus').disabled = autoLat;
   $('#lgGood').textContent = tol().good; $('#lgOk').textContent = tol().ok;
   $('#exportWav').hidden = take.id === 'demo'; $('#delTake').hidden = take.id === 'demo' || !cur.saved;
   if (res.error) {
@@ -314,8 +317,13 @@ function renderStats() {
   if (take.click) {
     const m = s.meanSigned;
     tendTitle = 'Against the click';
-    tendBig = Math.abs(m) < 2 ? 'Centred' : m < 0 ? 'Rushing' : 'Dragging';
-    tendSub = Math.abs(m) < 2 ? 'on average within 2 ms of the click' : 'on average ' + Math.abs(round(m, 1)) + ' ms ' + (m < 0 ? 'ahead of' : 'behind') + ' the click';
+    if (res.click && res.click.auto) {
+      tendBig = 'Lined up';
+      tendSub = 'the click was lined up with your playing (' + round(res.click.lagMs) + ' ms of headphone/iPad delay). Calibrate in Setup to see rushing or dragging.';
+    } else {
+      tendBig = Math.abs(m) < 2 ? 'Centred' : m < 0 ? 'Rushing' : 'Dragging';
+      tendSub = Math.abs(m) < 2 ? 'on average within 2 ms of the click' : 'on average ' + Math.abs(round(m, 1)) + ' ms ' + (m < 0 ? 'ahead of' : 'behind') + ' the click';
+    }
   } else {
     tendTitle = 'Drum balance';
     const spread = drums.length > 1 ? Math.max(...drums.map(d => d.mean)) - Math.min(...drums.map(d => d.mean)) : 0;
@@ -410,7 +418,7 @@ function renderGrid() {
   const laneTop = rowsBottom + 8, laneMid = laneTop + LANE_H / 2, H = laneTop + LANE_H + 4;
   const trip = new Set(res.trip);
   const per = bpl * bpb, nSys = Math.max(1, Math.ceil((res.B - res.A) / per));
-  const subs = res.grid === '8' ? 2 : 4;
+  const subs = res.grid === '4' ? 1 : res.grid === '8' ? 2 : 4;
   const maxTail = beatW / subs * 0.42;
   const systems = [];
   const bySys = Array.from({ length: nSys }, () => []);
@@ -540,8 +548,18 @@ $('#tHalf').addEventListener('click', () => { if (!cur) return; cur.take.setting
 $('#tDouble').addEventListener('click', () => { if (!cur) return; cur.take.settings.tempoScale = Math.min(4, cur.take.settings.tempoScale * 2); reanalyze(); });
 $('#barPrev').addEventListener('click', () => { if (!cur) return; const st = cur.take.settings; st.barShift = ((st.barShift - 1) % st.bpb + st.bpb) % st.bpb; reanalyze(); });
 $('#barNext').addEventListener('click', () => { if (!cur) return; const st = cur.take.settings; st.barShift = (st.barShift + 1) % st.bpb; reanalyze(); });
-$('#latMinus').addEventListener('click', () => { if (!cur) return; cur.take.settings.latencyMs -= 2; reanalyze(); });
-$('#latPlus').addEventListener('click', () => { if (!cur) return; cur.take.settings.latencyMs += 2; reanalyze(); });
+$('#latMinus').addEventListener('click', () => { if (!cur) return; cur.take.settings.latencyMs -= 5; reanalyze(); });
+$('#latPlus').addEventListener('click', () => { if (!cur) return; cur.take.settings.latencyMs += 5; reanalyze(); });
+$('#latSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !cur) return;
+  const st = cur.take.settings;
+  if (b.dataset.v === 'cal' && st.clickMode !== 'cal') {
+    // start from the headphone calibration, or from what auto found
+    st.latencyMs = S.hpLatencyMs != null ? S.hpLatencyMs : Math.round((cur.res.click && cur.res.click.lagMs) || 0);
+    if (S.hpLatencyMs == null) toast('No headphone calibration yet: starting from the auto value. Use − / + to adjust.');
+  }
+  st.clickMode = b.dataset.v; reanalyze();
+});
 $('#rateSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const wasPlaying = P.playing, pos = curPos(); P.rate = +b.dataset.v; segSet($('#rateSeg'), P.rate); if (wasPlaying) play(pos); });
 $('#gridClick').addEventListener('change', () => { if (P.playing) play(curPos()); });
 $('#exportWav').addEventListener('click', e => {
@@ -707,7 +725,8 @@ function renderSetup() {
     const st = teaching && teaching.id === d.id ? 'Listening… hit it now' : taught ? 'Learned ✓' : generic ? 'Using a generic sound' : 'Not taught yet';
     return '<button data-id="' + d.id + '" class="' + (taught ? 'taught ' : '') + (teaching && teaching.id === d.id ? 'listening' : '') + '">' + esc(d.name) + '<small>' + st + '</small></button>';
   }).join('') + (Object.keys(S.templates).length ? '<button data-id="__reset"><span>Forget my kit</span><small>back to generic sounds</small></button>' : '');
-  $('#calVal').textContent = S.latencyMs == null ? 'Not calibrated yet' : 'Measured delay: ' + S.latencyMs + ' ms' + (S.clickTemplate ? ' · click sound learned' : '');
+  $('#calVal').textContent = S.clickTemplate ? 'Click sound learned' : 'Not done';
+  $('#hpVal').textContent = S.hpLatencyMs == null ? 'Not calibrated yet' : 'Measured delay: ' + S.hpLatencyMs + ' ms';
   segSet($('#tolSeg'), S.tol);
   if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => { $('#storeInfo').textContent = 'Using ' + (e.usage / 1048576).toFixed(1) + ' MB on this iPad.'; }).catch(() => {});
 }
@@ -762,7 +781,46 @@ $('#calBtn').addEventListener('click', async () => {
     S.latencyMs = Math.round(lats[lats.length >> 1] * 1000);
     S.clickTemplate = DA.makeTemplate(feats);
     saveS(); renderSetup(); renderRecOpts();
-    toast('Calibrated: the iPad’s audio delay is ' + S.latencyMs + ' ms.');
+    toast('Click sound learned.');
+  } catch (err) { toast(micError(err), 6000); renderSetup(); }
+  finally { btn.disabled = false; }
+});
+// headphone play-along calibration: measures click-to-hit delay through the player's own headphones
+$('#hpBtn').addEventListener('click', async () => {
+  const btn = $('#hpBtn'); if (btn.disabled) return;
+  btn.disabled = true;
+  try {
+    await ensureCtx();
+    const stream = await openMic();
+    const r = makeRecorder(stream);
+    await new Promise(res => setTimeout(res, 500));
+    const bpm = 80, P = 60 / bpm, N = 4 + 16, t0 = ctx.currentTime + 0.4;
+    for (let i = 0; i < N; i++) clickAt(t0 + i * P, i % 4 === 0);
+    const tick0 = setInterval(() => {
+      const i = Math.floor((ctx.currentTime - t0) / P);
+      $('#hpVal').textContent = i < 0 ? 'Get ready…' : i < 4 ? 'Count-in ' + (i + 1) + '…' : i < N ? 'Hit the snare with the click: ' + (i - 3) + ' of 16' : 'Analysing…';
+    }, 100);
+    await new Promise(res => setTimeout(res, (0.4 + N * P + 0.8) * 1000));
+    clearInterval(tick0);
+    const startCtx = r.startCtx, pcm = r.stop();
+    const det = await detectAsync(pcm, ctx.sampleRate);
+    const first = t0 - startCtx + 4 * P;
+    const hits = det.hits.filter(h => h.t > first - 0.2 && h.t < first + 16 * P + 0.5);
+    if (hits.length < 8) { $('#hpVal').textContent = 'Only heard ' + hits.length + ' hits. Try again, playing a little louder.'; return; }
+    const lag = DA.clickLag(hits, first, P);
+    const offs = [];
+    for (let i = 0; i < 16; i++) {
+      const c = first + i * P + lag;
+      const h = hits.filter(x => Math.abs(x.t - c) < P / 3).sort((x, y) => Math.abs(x.t - c) - Math.abs(y.t - c))[0];
+      if (h) offs.push(h.t - (first + i * P));
+    }
+    if (offs.length < 8) { $('#hpVal').textContent = 'Couldn’t match enough hits to clicks (' + offs.length + ' of 16). Try again.'; return; }
+    offs.sort((x, y) => x - y);
+    const med = offs[offs.length >> 1];
+    const spread = offs.map(v => Math.abs(v - med)).sort((x, y) => x - y)[offs.length >> 1];
+    if (spread > 0.04 || med > 0.5 || med < -0.05) { $('#hpVal').textContent = 'Those hits didn’t line up steadily with the clicks (varied ±' + Math.round(spread * 1000) + ' ms). Try again, one snare hit exactly on each click.'; return; }
+    S.hpLatencyMs = Math.round(med * 1000); saveS(); renderSetup(); renderRecOpts();
+    toast('Headphone delay: ' + S.hpLatencyMs + ' ms (your hits varied about ±' + Math.round(spread * 1000) + ' ms).' + (S.hpLatencyMs > 120 ? ' That’s typical of Bluetooth; wired headphones are steadier.' : ''), 7000);
   } catch (err) { toast(micError(err), 6000); renderSetup(); }
   finally { btn.disabled = false; }
 });
