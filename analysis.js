@@ -381,13 +381,34 @@ function clickLag(hits, start, P) {
 /* opts: templates, clickTemplate, overrides {hitIndex: [labels] | []}, grid '8'|'16'|'16t',
    ref 'follow'|'strict', tempoScale (1, 2, 0.5), bpb, barShift, tol {good, ok} (ms),
    click: {start (s, recording time incl. latency), bpm, countIn (beats)} | null */
+/* Real-room clean-up: drop faint blips (stick clicks, rattles, voices) and the ring/echo that
+   follows a hit by up to ~130 ms. sens 'high' keeps quiet ghost notes. Returns kept det indices. */
+function cleanHits(hits, sens) {
+  const ref = percentile(hits.map(h => h.strength), 0.9) || 0;
+  const gate = sens === 'high' ? 0.025 : 0.07, mask = sens === 'high' ? 0.15 : 0.3;
+  // typical attack sharpness of a real stroke (median of the sharper half)
+  const vs = hits.map(h => h.v).sort((a, b) => a - b);
+  const typV = vs.length ? vs[Math.floor(vs.length * 0.75)] : 1;
+  const keep = new Set();
+  let prev = null;
+  hits.forEach((h, i) => {
+    if (h.strength < gate * ref) return;
+    // stick bounce / ring / echo: a soft-attack onset just after a stroke
+    if (prev && h.t - prev.t < 0.13 && (h.v < mask * prev.v || (sens !== 'high' && h.v < 0.35 * typV))) return;
+    keep.add(i); prev = h;
+  });
+  return keep;
+}
+
 function analyze(det, opts) {
   opts = opts || {};
   const grid = opts.grid || '16t', bpb = opts.bpb || 4, tol = opts.tol || { good: 10, ok: 25 };
+  const keep = cleanHits(det.hits, opts.sens);
   const cls = classify(det.hits, opts.templates || DEFAULT_TEMPLATES, opts.click ? opts.clickTemplate : null);
   const ov = opts.overrides || {};
   const hs = [];
   det.hits.forEach((h, i) => {
+    if (!keep.has(i) && !(ov[i] && ov[i].length)) return;
     let labels = cls[i].labels;
     if (ov[i]) labels = ov[i];
     if (!labels || !labels.length) return;
@@ -497,7 +518,7 @@ function analyze(det, opts) {
   };
 }
 
-const API = { setFexp: v => { FEXP = v; }, clickLag, detect, analyze, classify, makeTemplate, templateFromHits, tToX, xToT, DRUMS, DEFAULT_TEMPLATES, NB };
+const API = { setFexp: v => { FEXP = v; }, clickLag, cleanHits, detect, analyze, classify, makeTemplate, templateFromHits, tToX, xToT, DRUMS, DEFAULT_TEMPLATES, NB };
 
 if (typeof module !== 'undefined' && module.exports) module.exports = API;
 else root.DrumAnalysis = API;

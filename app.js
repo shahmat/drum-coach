@@ -12,7 +12,7 @@ const round = (v, d = 0) => { const p = 10 ** d; return Math.round(v * p) / p; }
 
 /* ---------- settings ---------- */
 const SKEY = 'drumcoach.settings.v1';
-const S = { clickOn: false, clickBpm: 100, countIn: true, bpb: 4, tol: 'normal', templates: {}, latencyMs: null, clickTemplate: null, hpLatencyMs: null, tabMode: 'notes', bpl: 0 };
+const S = { clickOn: false, clickBpm: 100, countIn: true, bpb: 4, tol: 'normal', templates: {}, latencyMs: null, clickTemplate: null, hpLatencyMs: null, tabMode: 'notes', bpl: 0, sens: 'normal' };
 try { Object.assign(S, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* private mode */ }
 function saveS() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { /* ignore */ } }
 const templates = () => Object.assign({}, DA.DEFAULT_TEMPLATES, S.templates);
@@ -262,7 +262,7 @@ function analyzeCur() {
   const { take } = cur, st = take.settings;
   cur.res = DA.analyze(cur.det, {
     templates: take.demoTemplates || templates(), clickTemplate: S.clickTemplate, overrides: take.overrides,
-    grid: st.grid, ref: st.ref, tempoScale: st.tempoScale, bpb: st.bpb, barShift: st.barShift, tol: tol(),
+    sens: S.sens, grid: st.grid, ref: st.ref, tempoScale: st.tempoScale, bpb: st.bpb, barShift: st.barShift, tol: tol(),
     click: take.click ? { bpm: take.click.bpm, countIn: take.click.countIn, auto: st.clickMode !== 'cal', start: take.click.rel + (st.clickMode === 'cal' ? st.latencyMs / 1000 : 0) } : null,
   });
   if (!cur.res.error) {
@@ -737,6 +737,7 @@ function renderSetup() {
   $('#calVal').textContent = S.clickTemplate ? 'Click sound learned' : 'Not done';
   $('#hpVal').textContent = S.hpLatencyMs == null ? 'Not calibrated yet' : 'Measured delay: ' + S.hpLatencyMs + ' ms';
   segSet($('#tolSeg'), S.tol);
+  $('#ghostOn').checked = S.sens === 'high';
   if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => { $('#storeInfo').textContent = 'Using ' + (e.usage / 1048576).toFixed(1) + ' MB on this iPad.'; }).catch(() => {});
 }
 $('#teachGrid').addEventListener('click', async e => {
@@ -833,6 +834,7 @@ $('#hpBtn').addEventListener('click', async () => {
   } catch (err) { toast(micError(err), 6000); renderSetup(); }
   finally { btn.disabled = false; }
 });
+$('#ghostOn').addEventListener('change', e => { S.sens = e.target.checked ? 'high' : 'normal'; saveS(); if (cur) analyzeCur(); });
 $('#tolSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.tol = b.dataset.v; saveS(); renderSetup(); if (cur) analyzeCur(); });
 
 /* ---------- example take ---------- */
