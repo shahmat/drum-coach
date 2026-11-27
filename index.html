@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Drum Coach</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Drum Coach">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#121316">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="12" rx="13" ry="5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M3 12v8c0 2.8 5.8 5 13 5s13-2.2 13-5v-8" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>Drum Coach</div>
+  <nav class="tabs" role="tablist">
+    <button data-view="rec" class="on">Record</button>
+    <button data-view="review">Review</button>
+    <button data-view="history">History</button>
+    <button data-view="setup">Setup</button>
+  </nav>
+</header>
+
+<main>
+  <!-- RECORD -->
+  <section id="v-rec" class="view on">
+    <div class="rec-stage">
+      <button id="recBtn" class="drumhead" aria-label="Start recording">
+        <svg class="ring" viewBox="0 0 200 200"><circle cx="100" cy="100" r="92" class="ring-bg"/><circle cx="100" cy="100" r="92" class="ring-lvl" id="lvlRing"/></svg>
+        <span class="dh-dot"></span>
+        <span id="recTime" class="dh-time">Tap to record</span>
+        <span id="recHits" class="dh-sub"></span>
+      </button>
+      <p id="recMsg" class="rec-msg">Put the iPad on its stand near the kit, tap the drum head, and play.</p>
+    </div>
+    <div class="panel rec-opts">
+      <div class="opt">
+        <label class="sw"><input type="checkbox" id="clickOn"><span></span>Click track</label>
+        <div class="stepper" id="bpmStep"><button data-d="-1" aria-label="Slower">−</button><input id="clickBpm" type="number" inputmode="numeric" min="30" max="300" value="100"><span>BPM</span><button data-d="1" aria-label="Faster">+</button></div>
+      </div>
+      <div class="opt">
+        <label class="sw"><input type="checkbox" id="countIn" checked><span></span>One-bar count-in</label>
+        <div class="seg" id="bpbSeg"><button data-v="3">3/4</button><button data-v="4" class="on">4/4</button></div>
+      </div>
+      <p id="clickHint" class="hint" hidden>Use wired headphones for the click so it isn’t recorded with the drums. Bluetooth earbuds lag, which makes you sound late.</p>
+      <p id="calHint" class="hint warn" hidden>The click hasn’t been calibrated yet, so timing against it may be off by a constant amount. <a href="#" data-goto="setup">Calibrate in Setup</a>.</p>
+    </div>
+  </section>
+
+  <!-- REVIEW -->
+  <section id="v-review" class="view">
+    <div id="revEmpty" class="empty">
+      <p>No take loaded yet.</p>
+      <p class="muted">Record yourself, or open a past take from History.</p>
+    </div>
+    <div id="revBody" hidden>
+      <div class="rev-head">
+        <input id="takeName" class="take-name" aria-label="Take name">
+        <span id="takeMeta" class="muted"></span>
+      </div>
+      <div class="player panel">
+        <button id="playBtn" class="play" aria-label="Play"><svg viewBox="0 0 24 24"><path id="playIcon" d="M7 4l13 8-13 8z"/></svg></button>
+        <div class="pl-time"><span id="plPos">0:00</span> / <span id="plDur">0:00</span></div>
+        <label class="sw"><input type="checkbox" id="gridClick"><span></span>Hear the beat grid</label>
+        <div class="seg" id="rateSeg"><button data-v="0.5">½×</button><button data-v="0.75">¾×</button><button data-v="1" class="on">1×</button></div>
+      </div>
+
+      <div class="stats" id="stats"></div>
+
+      <div class="panel tempo-box">
+        <div class="box-head"><h3>Your tempo over the take</h3><span id="tempoNote" class="muted"></span></div>
+        <div class="fig" id="tempoFig"></div>
+      </div>
+
+      <div class="panel ctrls">
+        <div class="ctrl"><span>Grid</span><div class="seg" id="gridSeg"><button data-v="8">8ths</button><button data-v="16">16ths</button><button data-v="16t" class="on">16ths + triplets</button></div></div>
+        <div class="ctrl" id="refCtrl"><span>Judge timing against</span><div class="seg" id="refSeg"><button data-v="follow" class="on">My own tempo</button><button data-v="strict">One steady tempo</button></div></div>
+        <div class="ctrl" id="tempoCtrl"><span>Tempo</span><div class="seg"><button id="tHalf">÷2</button><button id="tDouble">×2</button></div></div>
+        <div class="ctrl" id="latCtrl" hidden><span>Click offset</span><div class="stepper"><button id="latMinus">−</button><output id="latVal">0 ms</output><button id="latPlus">+</button></div></div>
+        <div class="ctrl"><span>Bar starts on</span><div class="seg"><button id="barPrev">◀ beat</button><button id="barNext">beat ▶</button></div></div>
+      </div>
+
+      <div class="panel tab-box">
+        <div class="box-head"><h3>Drum tab</h3>
+          <div class="legend"><i class="lg good"></i>within <b id="lgGood">10</b> ms <i class="lg ok"></i>within <b id="lgOk">25</b> ms <i class="lg off"></i>further off · tails point early ◀ or late ▶</div>
+        </div>
+        <div id="tab" class="tab"><div id="playhead" class="playhead" hidden></div></div>
+      </div>
+      <div class="rev-foot">
+        <a id="exportWav" class="btn ghost" download>Save audio (.wav)</a>
+        <button id="delTake" class="btn ghost danger">Delete take</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- HISTORY -->
+  <section id="v-history" class="view">
+    <div class="panel trend-box">
+      <div class="box-head"><h3>Timing over your sessions</h3><span class="muted">% of hits within the green window</span></div>
+      <div class="fig" id="trendFig"></div>
+    </div>
+    <ul id="histList" class="hist"></ul>
+    <p id="histEmpty" class="empty" hidden>Your recorded takes will appear here. They’re saved on this iPad.</p>
+  </section>
+
+  <!-- SETUP -->
+  <section id="v-setup" class="view">
+    <div class="panel">
+      <h3>Teach it your kit</h3>
+      <p class="muted">Recognising which drum you hit works much better once it has heard your own kit. Tap a drum, then hit it alone 6–8 times at a steady medium volume. Toms and cymbals only show in the tab after you teach them.</p>
+      <div id="teachGrid" class="teach"></div>
+      <p id="teachMsg" class="hint" hidden></p>
+    </div>
+    <div class="panel">
+      <h3>Calibrate the click</h3>
+      <p class="muted">Measures the iPad’s audio delay so timing against the click is exact, and teaches it to ignore click sounds that leak into the mic. Take headphones off, turn the volume up, stay quiet, and tap Calibrate. It plays 8 clicks.</p>
+      <div class="row"><button id="calBtn" class="btn">Calibrate</button><span id="calVal" class="muted"></span></div>
+    </div>
+    <div class="panel">
+      <h3>How strict to be</h3>
+      <div class="seg" id="tolSeg"><button data-v="tight">Tight (5 / 15 ms)</button><button data-v="normal" class="on">Normal (10 / 25 ms)</button><button data-v="relaxed">Relaxed (20 / 40 ms)</button></div>
+      <p class="muted small">Green and amber windows around each beat. For reference, around 10 ms is where most listeners stop hearing a hit as early or late.</p>
+    </div>
+    <div class="panel">
+      <h3>Storage</h3>
+      <p class="muted">Takes are saved only on this iPad. Add Drum Coach to your Home Screen (Share → Add to Home Screen) so Safari keeps your history and doesn’t clear it after a few weeks unused.</p>
+      <p id="storeInfo" class="muted small"></p>
+    </div>
+  </section>
+</main>
+
+<div id="pop" class="pop" hidden></div>
+<div id="toast" class="toast" hidden></div>
+<div id="busy" class="busy" hidden><div class="spin"></div><span id="busyMsg">Analysing…</span></div>
+
+<script src="analysis.js"></script>
+<script src="synth.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
