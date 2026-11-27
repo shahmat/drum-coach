@@ -53,6 +53,8 @@ function make(sr, o) {
   }
   if (o.only) { // isolated hits of one drum, for teaching
     for (let k = 0; k < 8; k++) hit(o.only, k, 0, 0.5 + 0.4 * rand());
+  } else if (o.pattern === 'quarters') { // hi-hat on every beat, kick on 1 & 3, snare on 2 & 4
+    for (let k = 0; k < o.bars * 4; k++) { hit('HH', k, 0, 0.45 + 0.1 * rand()); hit(k % 2 ? 'SN' : 'BD', k, 0, 0.8 + 0.1 * rand()); }
   } else
   for (let bar = 0; bar < o.bars; bar++) {
     const last = bar === o.bars - 1;

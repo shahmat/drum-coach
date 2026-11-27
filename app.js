@@ -12,7 +12,7 @@ const round = (v, d = 0) => { const p = 10 ** d; return Math.round(v * p) / p; }
 
 /* ---------- settings ---------- */
 const SKEY = 'drumcoach.settings.v1';
-const S = { clickOn: false, clickBpm: 100, countIn: true, bpb: 4, tol: 'normal', templates: {}, latencyMs: null, clickTemplate: null, hpLatencyMs: null, tabMode: 'notes', bpl: 0, sens: 'normal' };
+const S = { clickOn: false, clickBpm: 100, countIn: true, bpb: 4, tol: 'normal', templates: {}, latencyMs: null, clickTemplate: null, hpLatencyMs: null, tabMode: 'notes', bpl: 0, sens: 'normal', levels: {} };
 try { Object.assign(S, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* private mode */ }
 function saveS() { try { localStorage.setItem(SKEY, JSON.stringify(S)); } catch (e) { /* ignore */ } }
 const templates = () => Object.assign({}, DA.DEFAULT_TEMPLATES, S.templates);
@@ -261,7 +261,7 @@ function setCur(c) {
 function analyzeCur() {
   const { take } = cur, st = take.settings;
   cur.res = DA.analyze(cur.det, {
-    templates: take.demoTemplates || templates(), clickTemplate: S.clickTemplate, overrides: take.overrides,
+    levels: take.demoTemplates ? take.demoLevels : S.levels, templates: take.demoTemplates || templates(), clickTemplate: S.clickTemplate, overrides: take.overrides,
     sens: S.sens, grid: st.grid, ref: st.ref, tempoScale: st.tempoScale, bpb: st.bpb, barShift: st.barShift, tol: tol(),
     click: take.click ? { bpm: take.click.bpm, countIn: take.click.countIn, auto: st.clickMode !== 'cal', start: take.click.rel + (st.clickMode === 'cal' ? st.latencyMs / 1000 : 0) } : null,
   });
@@ -731,7 +731,7 @@ let teaching = null;
 function renderSetup() {
   $('#teachGrid').innerHTML = DA.DRUMS.map(d => {
     const taught = !!S.templates[d.id], generic = !!DA.DEFAULT_TEMPLATES[d.id];
-    const st = teaching && teaching.id === d.id ? 'Listening… hit it now' : taught ? 'Learned ✓' : generic ? 'Using a generic sound' : 'Not taught yet';
+    const st = teaching && teaching.id === d.id ? 'Listening… hit it now' : taught ? (S.levels && S.levels[d.id] ? 'Learned ✓' : 'Learned · tap to re-teach') : generic ? 'Using a generic sound' : 'Not taught yet';
     return '<button data-id="' + d.id + '" class="' + (taught ? 'taught ' : '') + (teaching && teaching.id === d.id ? 'listening' : '') + '">' + esc(d.name) + '<small>' + st + '</small></button>';
   }).join('') + (Object.keys(S.templates).length ? '<button data-id="__reset"><span>Forget my kit</span><small>back to generic sounds</small></button>' : '');
   $('#calVal').textContent = S.clickTemplate ? 'Click sound learned' : 'Not done';
@@ -743,7 +743,7 @@ function renderSetup() {
 $('#teachGrid').addEventListener('click', async e => {
   const b = e.target.closest('button'); if (!b) return;
   const id = b.dataset.id;
-  if (id === '__reset') { S.templates = {}; saveS(); renderSetup(); if (cur) analyzeCur(); toast('Back to the generic drum sounds.'); return; }
+  if (id === '__reset') { S.templates = {}; S.levels = {}; saveS(); renderSetup(); if (cur) analyzeCur(); toast('Back to the generic drum sounds.'); return; }
   if (teaching) { if (teaching.id === id) teaching.finish(); return; }
   try {
     await ensureCtx();
@@ -757,7 +757,7 @@ $('#teachGrid').addEventListener('click', async e => {
       const res = DA.templateFromHits(det.hits);
       const m = $('#teachMsg'); m.hidden = false;
       if (!res || res.n < 3) { m.textContent = 'Only heard ' + (res ? res.n : 0) + ' clear hits. Try again: hit the ' + DRUM[id].name.toLowerCase() + ' 6–8 times, alone, at medium volume.'; return; }
-      S.templates[id] = res.template; saveS(); renderSetup();
+      S.templates[id] = res.template; S.levels = S.levels || {}; S.levels[id] = res.level; saveS(); renderSetup();
       m.textContent = 'Learned your ' + DRUM[id].name.toLowerCase() + ' from ' + res.n + ' hits.';
       if (cur) analyzeCur();
     };
@@ -845,9 +845,9 @@ function loadDemo() {
       const sr = 44100, syn = window.DrumSynth.make(sr, { bars: 12, bpm: 98, endBpm: 95, jitterMs: 9, kickLateMs: 6, seed: 21 });
       const det = DA.detect(syn.pcm, sr);
       // the example drums are synthetic, so teach the example its own kit (as you would in Setup)
-      const demoTemplates = {};
-      ['BD', 'SN', 'HH'].forEach(ty => { const iso = window.DrumSynth.make(sr, { only: ty, seed: 5 }); const r = DA.templateFromHits(DA.detect(iso.pcm, sr).hits); if (r) demoTemplates[ty] = r.template; });
-      const take = { demoTemplates, id: 'demo', name: 'Example take', date: Date.now(), dur: syn.pcm.length / sr, sr, click: null, settings: { grid: '16t', ref: 'follow', tempoScale: 1, barShift: 0, bpb: 4, latencyMs: 0 }, overrides: {} };
+      const demoTemplates = {}, demoLevels = {};
+      ['BD', 'SN', 'HH'].forEach(ty => { const iso = window.DrumSynth.make(sr, { only: ty, seed: 5 }); const r = DA.templateFromHits(DA.detect(iso.pcm, sr).hits); if (r) { demoTemplates[ty] = r.template; demoLevels[ty] = r.level; } });
+      const take = { demoTemplates, demoLevels, id: 'demo', name: 'Example take', date: Date.now(), dur: syn.pcm.length / sr, sr, click: null, settings: { grid: '16t', ref: 'follow', tempoScale: 1, barShift: 0, bpb: 4, latencyMs: 0 }, overrides: {} };
       setCur({ take, pcm: syn.pcm, det, saved: false });
       show('review');
     } finally { busy(); }

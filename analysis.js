@@ -171,7 +171,9 @@ function templateFromHits(hits) {
   if (!hits.length) return null;
   const mx = Math.max(...hits.map(h => h.strength));
   const good = hits.filter(h => h.strength >= 0.3 * mx);
-  return { template: makeTemplate(good.map(h => h.feat)), n: good.length };
+  // level: how loud this drum is on its own (used when a take never plays it alone)
+  const level = median(good.map(h => Math.sqrt(h.feat.reduce((s, v) => s + v * v, 0))));
+  return { template: makeTemplate(good.map(h => h.feat)), n: good.length, level };
 }
 
 function makeTemplate(feats) {
@@ -193,27 +195,37 @@ function nnls(x, T) {
 }
 
 // templates: {id: [NB]}; returns per-hit labels; null label list = click bleed (drop)
-function classify(hits, templates, clickTemplate) {
+function classify(hits, templates, clickTemplate, levels) {
   const ids = Object.keys(templates).filter(id => templates[id] && templates[id].length === NB);
-  let T = ids.map(id => unit(templates[id]));
+  // work in POWER: energies of drums struck together add, magnitudes don't
+  const pw = v => v.map(x => x * x);
+  let T = ids.map(id => unit(pw(unit(templates[id]))));
   const useClick = clickTemplate && clickTemplate.length === NB;
-  if (useClick) T.push(unit(clickTemplate));
+  if (useClick) T.push(unit(pw(unit(clickTemplate))));
   // whiten bands so a quiet hi-hat counts as much as a loud kick's low end
   const w = new Array(NB).fill(0);
   T.forEach(t => t.forEach((v, b) => { if (v > w[b]) w[b] = v; }));
-  for (let b = 0; b < NB; b++) w[b] = Math.max(w[b], 0.05);
+  for (let b = 0; b < NB; b++) w[b] = Math.max(w[b], 0.02);
+  // a solo stroke at the taught level, expressed in the same (whitened power) units as the contributions below
+  const levelCoef = ids.map((id, k) => {
+    const L = levels && levels[id]; if (!L) return 0;
+    // solo power spectrum = L^2 * pw(unit(t)) = L^2 * |pw(unit(t))| * T[k]
+    const p = pw(unit(templates[id])); let pn = 0; for (const v of p) pn += v * v;
+    const u = T[k]; let s = 0; for (let b = 0; b < NB; b++) s += (u[b] / w[b]) ** 2;
+    return L * L * Math.sqrt(pn) * Math.sqrt(s);
+  });
   T = T.map(t => unit(t.map((v, b) => v / w[b])));
   if (!T.length) return hits.map(() => ({ labels: ['SN'], shares: {} }));
   const K = T.length, isDrum = k => k < ids.length;
   // absolute contributions (same units for every hit), so a quiet partner can be judged on its own loudness
-  const A = hits.map(h => nnls(h.feat.map((v, b) => v / w[b]), T));
+  const A = hits.map(h => nnls(h.feat.map((v, b) => v * v / w[b]), T));
   const prim = A.map(a => { let m = 0; for (let k = 1; k < K; k++) if (a[k] > a[m]) m = k; return m; });
   // each drum's typical contribution when it is the main thing struck
   const typical = new Array(K).fill(0);
   for (let k = 0; k < K; k++) {
     const solo = [], any = [];
     A.forEach((a, n) => { if (prim[n] !== k) return; let t = 0; for (const v of a) t += v; any.push(a[k]); if (t && a[k] / t > 0.6) solo.push(a[k]); });
-    typical[k] = median(solo.length >= 3 ? solo : any);
+    typical[k] = solo.length >= 3 ? median(solo) : (levelCoef[k] || median(any));
   }
   const fallback = median(A.map((a, n) => a[prim[n]])) || 1;
   return A.map((a, n) => {
@@ -227,7 +239,7 @@ function classify(hits, templates, clickTemplate) {
       if (!isDrum(k) || labels.length >= 3) return;
       if (!labels.length) { labels.push(ids[k]); return; }
       const ty = typical[k] || fallback;
-      if (a[k] >= 0.35 * ty && a[k] / (tot || 1) >= 0.06) labels.push(ids[k]);
+      if (a[k] >= 0.08 * ty && a[k] / (tot || 1) >= 0.02) labels.push(ids[k]);
     });
     if (!labels.length) labels.push(ids[order.find(isDrum)] || ids[0]);
     return { labels, shares };
@@ -404,7 +416,7 @@ function analyze(det, opts) {
   opts = opts || {};
   const grid = opts.grid || '16t', bpb = opts.bpb || 4, tol = opts.tol || { good: 10, ok: 25 };
   const keep = cleanHits(det.hits, opts.sens);
-  const cls = classify(det.hits, opts.templates || DEFAULT_TEMPLATES, opts.click ? opts.clickTemplate : null);
+  const cls = classify(det.hits, opts.templates || DEFAULT_TEMPLATES, opts.click ? opts.clickTemplate : null, opts.levels);
   const ov = opts.overrides || {};
   const hs = [];
   det.hits.forEach((h, i) => {
